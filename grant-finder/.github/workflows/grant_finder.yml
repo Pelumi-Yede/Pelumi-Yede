@@ -1,0 +1,64 @@
+name: Weekly Grant Finder
+
+on:
+  # Run every Friday at 9:00 AM EST (14:00 UTC)
+  schedule:
+    - cron: '0 14 * * 5'
+
+  # Allow manual trigger for testing
+  workflow_dispatch:
+
+jobs:
+  find-grants:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r grant-finder/requirements.txt
+
+      - name: Run Grant Finder
+        env:
+          # Email configuration
+          SENDGRID_API_KEY: ${{ secrets.SENDGRID_API_KEY }}
+          GMAIL_USER: ${{ secrets.GMAIL_USER }}
+          GMAIL_APP_PASSWORD: ${{ secrets.GMAIL_APP_PASSWORD }}
+          RECIPIENT_EMAIL: ${{ secrets.RECIPIENT_EMAIL }}
+          EMAIL_METHOD: ${{ secrets.EMAIL_METHOD }}
+
+          # Search API keys (optional)
+          GOOGLE_CUSTOM_SEARCH_API_KEY: ${{ secrets.GOOGLE_CUSTOM_SEARCH_API_KEY }}
+          GOOGLE_CUSTOM_SEARCH_ENGINE_ID: ${{ secrets.GOOGLE_CUSTOM_SEARCH_ENGINE_ID }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+
+        run: |
+          cd grant-finder
+          python main.py
+
+      - name: Commit and push history updates
+        run: |
+          cd grant-finder
+          git config --global user.name 'Grant Finder Bot'
+          git config --global user.email 'bot@vizibleafrica.com'
+          git add data/grant_history.json
+          git diff --staged --quiet || git commit -m "Update grant history - $(date +'%Y-%m-%d')"
+          git push
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Upload execution logs (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v3
+        with:
+          name: execution-logs
+          path: grant-finder/data/
+          retention-days: 30
